@@ -1,7 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { rolDesdeUsuario } from "@/lib/auth/roles";
 
 const PUBLIC_PATHS = ["/login", "/recuperar-contrasena", "/restablecer", "/auth"];
+
+const RUTAS_CONSULTA = ["/estadisticas"];
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
@@ -49,9 +52,25 @@ export async function proxy(request: NextRequest) {
 
   if (user && pathname === "/login") {
     const url = request.nextUrl.clone();
-    url.pathname = "/dashboard";
+    url.pathname = rolDesdeUsuario(user) === "consulta" ? "/estadisticas" : "/dashboard";
     url.search = "";
     return NextResponse.redirect(url);
+  }
+
+  // El rol de consulta solo puede acceder a estadísticas e informes.
+  if (user && !isPublic) {
+    const rol = rolDesdeUsuario(user);
+    if (rol === "consulta") {
+      const permitido = RUTAS_CONSULTA.some(
+        (p) => pathname === p || pathname.startsWith(`${p}/`)
+      );
+      if (!permitido) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/estadisticas";
+        url.search = "";
+        return NextResponse.redirect(url);
+      }
+    }
   }
 
   return response;

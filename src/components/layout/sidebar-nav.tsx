@@ -4,19 +4,23 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "cn"
 import { NAV_ITEMS } from "@/lib/nav-config"
+import type { Rol } from "@/lib/auth/roles"
 
 export function SidebarNav({
   className,
   onNavigate,
+  rol = "admin",
 }: {
   className?: string
   onNavigate?: () => void
+  rol?: Rol
 }) {
   const pathname = usePathname()
+  const items = NAV_ITEMS.filter((item) => rol === "admin" || !item.soloAdmin)
 
   return (
     <nav className={cn("flex flex-col gap-1", className)}>
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const active =
           item.href === "/flota"
             ? pathname === "/flota" || pathname.startsWith("/flota/")

@@ -13,8 +13,15 @@ import { SidebarNav } from "@/components/layout/sidebar-nav"
 import { Brand } from "@/components/layout/brand"
 import { UserCardSkeleton } from "@/components/layout/user-card"
 import { Badge } from "@/components/ui/badge"
+import type { Rol } from "@/lib/auth/roles"
 
-export function AppHeader({ userSlot }: { userSlot?: React.ReactNode }) {
+export function AppHeader({
+  userSlot,
+  rol = "admin",
+}: {
+  userSlot?: React.ReactNode
+  rol?: Rol
+}) {
   const [open, setOpen] = useState(false)
 
   return (
@@ -64,7 +71,7 @@ export function AppHeader({ userSlot }: { userSlot?: React.ReactNode }) {
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-3 py-3">
             <Suspense fallback={null}>
-              <SidebarNav onNavigate={() => setOpen(false)} />
+              <SidebarNav rol={rol} onNavigate={() => setOpen(false)} />
             </Suspense>
           </div>
           <div className="border-t p-3">

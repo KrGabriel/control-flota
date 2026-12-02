@@ -29,7 +29,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const supabase = createClient();
-      const { error: authError } = await supabase.auth.signInWithPassword({
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
@@ -45,7 +45,8 @@ export default function LoginPage() {
         return;
       }
 
-      router.replace("/dashboard");
+      const esConsulta = data.user?.app_metadata?.role === "consulta";
+      router.replace(esConsulta ? "/estadisticas" : "/dashboard");
       router.refresh();
     } catch {
       toast.error("Error de conexión", {
@@ -61,7 +62,7 @@ export default function LoginPage() {
       <div className="space-y-1.5">
         <h1 className="font-heading text-lg font-semibold">Iniciar sesión</h1>
         <p className="text-sm text-muted-foreground">
-          Ingresá con tu correo y contraseña de administrador.
+          Ingresá con tu correo y contraseña.
         </p>
       </div>
 

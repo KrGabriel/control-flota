@@ -5,13 +5,16 @@ import { cn } from "cn"
 import { SidebarNav } from "@/components/layout/sidebar-nav"
 import { Brand } from "@/components/layout/brand"
 import { UserCardSkeleton } from "@/components/layout/user-card"
+import type { Rol } from "@/lib/auth/roles"
 
 export function AppSidebar({
   className,
   userSlot,
+  rol = "admin",
 }: {
   className?: string
   userSlot?: React.ReactNode
+  rol?: Rol
 }) {
   return (
     <aside
@@ -25,7 +28,7 @@ export function AppSidebar({
       </div>
       <div className="flex-1 overflow-y-auto px-3 py-2">
         <Suspense fallback={null}>
-          <SidebarNav />
+          <SidebarNav rol={rol} />
         </Suspense>
       </div>
       <div className="border-t p-3">

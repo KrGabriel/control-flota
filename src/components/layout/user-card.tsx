@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { LogOut, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
+import type { Rol } from "@/lib/auth/roles";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -55,17 +56,23 @@ function SignOutButton() {
 export function UserCard({
   email,
   loading = false,
+  rol = "admin",
 }: {
-  email?: string | null;
-  loading?: boolean;
+  email?: string | null
+  loading?: boolean
+  rol?: Rol
 }) {
+  const esConsulta = rol === "consulta"
+
   return (
     <div className="flex items-center gap-2.5 rounded-lg bg-muted px-3 py-2.5">
       <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
-        A
+        {esConsulta ? "C" : "A"}
       </div>
       <div className="min-w-0 flex-1 leading-tight">
-        <p className="truncate text-sm font-medium">Administrador</p>
+        <p className="truncate text-sm font-medium">
+          {esConsulta ? "Solo consulta" : "Administrador"}
+        </p>
         <p className="truncate text-xs text-muted-foreground">
           {loading ? "Cargando sesión..." : (email ?? "admin")}
         </p>
