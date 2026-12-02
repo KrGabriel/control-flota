@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Download, Printer } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, FileDown, LoaderCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,10 @@ import { listarMantenimientos } from "@/services/mantenimientos";
 import { listarProgramaciones } from "@/services/programaciones";
 import { listarCategoriasActivas } from "@/services/categorias";
 import { obtenerConfigAlertas } from "@/services/config";
+import {
+  InformePdf,
+  descargarInformePdf,
+} from "@/components/estadisticas/informe-pdf";
 import type {
   CategoriaMantenimiento,
   CargaCombustible,
@@ -83,6 +87,8 @@ export function EstadisticasView() {
   const [filtroCategoria, setFiltroCategoria] = useState("todas");
   const [desde, setDesde] = useState(primerDiaDelAnio());
   const [hasta, setHasta] = useState(hoyISO());
+  const [generandoPdf, setGenerandoPdf] = useState(false);
+  const informeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let activo = true;
@@ -259,6 +265,50 @@ export function EstadisticasView() {
 
   const hayDatos = cargasFiltradas.length + mantenimientosFiltrados.length > 0;
 
+  const vehiculoFiltroLabel =
+    filtroVehiculo === "todas"
+      ? "Todos"
+      : (() => {
+          const v = vehiculos.find((item) => item.id === filtroVehiculo);
+          return v ? `#${v.numero_vehiculo} · ${v.patente}` : "Todos";
+        })();
+  const tecnicoFiltroLabel =
+    filtroTecnico === "todas"
+      ? "Todos"
+      : (() => {
+          const t = tecnicos.find((item) => item.id === filtroTecnico);
+          return t ? nombreTecnico(t) : "Todos";
+        })();
+  const categoriaFiltroLabel =
+    filtroCategoria === "todas"
+      ? "Todas"
+      : (categorias.find((item) => item.id === filtroCategoria)?.nombre ?? "Todas");
+
+  const generadoEl = new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "America/Argentina/Buenos_Aires",
+  }).format(new Date());
+
+  async function handleDescargarPdf() {
+    if (!informeRef.current || generandoPdf) return;
+    setGenerandoPdf(true);
+    try {
+      await descargarInformePdf(
+        informeRef.current,
+        `informe-flota-${hoyISO()}.pdf`
+      );
+      toast.success("Informe PDF generado");
+    } catch (error) {
+      toast.error("No se pudo generar el PDF", {
+        description:
+          error instanceof Error ? error.message : "Error desconocido.",
+      });
+    } finally {
+      setGenerandoPdf(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* Filtros */}
@@ -351,10 +401,29 @@ export function EstadisticasView() {
             </Badge>
           )}
         </div>
-        <Button variant="outline" size="sm" onClick={() => window.print()}>
-          <Printer className="size-4" />
-          Imprimir / PDF
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.print()}
+            className="hidden sm:inline-flex"
+          >
+            <Printer className="size-4" />
+            Imprimir
+          </Button>
+          <Button
+            size="sm"
+            onClick={handleDescargarPdf}
+            disabled={generandoPdf}
+          >
+            {generandoPdf ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : (
+              <FileDown className="size-4" />
+            )}
+            {generandoPdf ? "Generando..." : "Descargar PDF"}
+          </Button>
+        </div>
       </div>
 
       {/* Resumen de costos */}
@@ -634,6 +703,23 @@ export function EstadisticasView() {
           </Tabla>
         )}
       </InformeCard>
+
+      <InformePdf
+        ref={informeRef}
+        desde={desde}
+        hasta={hasta}
+        filtroVehiculo={vehiculoFiltroLabel}
+        filtroTecnico={tecnicoFiltroLabel}
+        filtroCategoria={categoriaFiltroLabel}
+        totalCombustible={totalCombustible}
+        totalMantenimiento={totalMantenimiento}
+        costos={costosPorVehiculo}
+        consumo={consumoPorVehiculo}
+        cargas={cargasFiltradas}
+        mantenimientos={mantenimientosFiltrados}
+        vencimientos={vencimientosReporte}
+        generadoEl={generadoEl}
+      />
     </div>
   );
 }
