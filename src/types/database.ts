@@ -176,7 +176,10 @@ export type EntidadAdjunto =
   | "vehiculo"
   | "mantenimiento"
   | "combustible"
-  | "documento";
+  | "documento"
+  | "generador"
+  | "generador_carga"
+  | "generador_mantenimiento";
 
 export interface Adjunto {
   id: string;
@@ -209,3 +212,147 @@ export const MODOS_PROGRAMACION: { valor: ModoProgramacion; etiqueta: string }[]
   { valor: "tiempo", etiqueta: "Por tiempo" },
   { valor: "ambos", etiqueta: "Por km y tiempo" },
 ];
+
+// ---------------------------------------------------------------------
+// Generadores
+// ---------------------------------------------------------------------
+
+export type EstadoGenerador =
+  | "activo"
+  | "fuera_de_servicio"
+  | "en_mantenimiento";
+
+export type TipoMantenimientoGenerador = "preventivo" | "correctivo" | "otro";
+
+export type FrecuenciaMantenimiento =
+  | "mensual"
+  | "trimestral"
+  | "semestral"
+  | "anual"
+  | "personalizada";
+
+export const ESTADOS_GENERADOR: { valor: EstadoGenerador; etiqueta: string }[] = [
+  { valor: "activo", etiqueta: "Activo" },
+  { valor: "en_mantenimiento", etiqueta: "En mantenimiento" },
+  { valor: "fuera_de_servicio", etiqueta: "Fuera de servicio" },
+];
+
+export const TIPOS_MANTENIMIENTO_GENERADOR: {
+  valor: TipoMantenimientoGenerador;
+  etiqueta: string;
+}[] = [
+  { valor: "preventivo", etiqueta: "Preventivo" },
+  { valor: "correctivo", etiqueta: "Correctivo" },
+  { valor: "otro", etiqueta: "Otro" },
+];
+
+export const FRECUENCIAS_GENERADOR: {
+  valor: FrecuenciaMantenimiento;
+  etiqueta: string;
+}[] = [
+  { valor: "mensual", etiqueta: "Mensual" },
+  { valor: "trimestral", etiqueta: "Trimestral" },
+  { valor: "semestral", etiqueta: "Semestral" },
+  { valor: "anual", etiqueta: "Anual" },
+  { valor: "personalizada", etiqueta: "Personalizada" },
+];
+
+/** Días sugeridos por frecuencia. `null` = la define el usuario. */
+export const DIAS_FRECUENCIA: Record<FrecuenciaMantenimiento, number | null> = {
+  mensual: 30,
+  trimestral: 90,
+  semestral: 180,
+  anual: 365,
+  personalizada: null,
+};
+
+export interface Generador {
+  id: string;
+  nombre: string;
+  ubicacion: string | null;
+  marca: string | null;
+  modelo: string | null;
+  numero_serie: string | null;
+  potencia_kva: number | null;
+  tipo_combustible: string;
+  capacidad_tanque_litros: number | null;
+  fecha_alta: string;
+  estado: EstadoGenerador;
+  activo: boolean;
+  observaciones: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GeneradorResumen {
+  id: string;
+  nombre: string;
+  ubicacion: string | null;
+}
+
+export interface GeneradorCarga {
+  id: string;
+  generador_id: string;
+  fecha: string;
+  hora: string | null;
+  litros: number;
+  precio_por_litro: number;
+  costo_total: number;
+  proveedor: string | null;
+  responsable: string | null;
+  observaciones: string | null;
+  created_at: string;
+  updated_at: string;
+  generadores?: GeneradorResumen | null;
+}
+
+export interface GeneradorMantenimiento {
+  id: string;
+  generador_id: string;
+  programacion_id: string | null;
+  tipo: TipoMantenimientoGenerador;
+  fecha: string;
+  descripcion: string;
+  diagnostico: string | null;
+  reparacion: string | null;
+  repuestos: string | null;
+  costo_materiales: number;
+  costo_mano_obra: number;
+  costo_total: number;
+  responsable: string | null;
+  observaciones: string | null;
+  created_at: string;
+  updated_at: string;
+  generadores?: GeneradorResumen | null;
+  generador_programaciones?: Pick<GeneradorProgramacion, "id" | "titulo"> | null;
+}
+
+export interface GeneradorProgramacion {
+  id: string;
+  generador_id: string;
+  titulo: string;
+  frecuencia: FrecuenciaMantenimiento;
+  intervalo_dias: number | null;
+  fecha_ultimo_mantenimiento: string | null;
+  proxima_fecha: string;
+  anticipo_dias: number;
+  activo: boolean;
+  observaciones: string | null;
+  created_at: string;
+  updated_at: string;
+  generadores?: GeneradorResumen | null;
+}
+
+export interface GeneradorAlerta {
+  id: string;
+  generador_id: string;
+  programacion_id: string | null;
+  nivel: NivelAlerta;
+  titulo: string;
+  descripcion: string | null;
+  fecha_alerta: string;
+  resuelta: boolean;
+  created_at: string;
+  updated_at: string;
+  generadores?: GeneradorResumen | null;
+}

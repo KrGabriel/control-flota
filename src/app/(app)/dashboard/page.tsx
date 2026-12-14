@@ -14,6 +14,7 @@ import {
   Gauge,
   RefreshCw,
   Wrench,
+  Zap,
 } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -33,6 +34,10 @@ import {
 } from "@/components/dashboard/dashboard-graficos";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { obtenerDatosDashboard, type AlertaDestacada } from "@/services/dashboard";
+import {
+  obtenerAlertasGeneradoresDashboard,
+  type AlertaGeneradorDashboard,
+} from "@/services/generadores-server";
 import { formatearMoneda } from "@/lib/formato";
 import type { EstadoVencimiento } from "@/lib/formato";
 
@@ -98,7 +103,10 @@ function DashboardSkeleton() {
 }
 
 async function DashboardContent() {
-  const datos = await obtenerDatosDashboard();
+  const [datos, alertasGeneradores] = await Promise.all([
+    obtenerDatosDashboard(),
+    obtenerAlertasGeneradoresDashboard(),
+  ]);
   const hayGraficos =
     datos.gastosMensuales.some((p) => p.combustible + p.mantenimiento > 0) ||
     datos.costosPorVehiculo.length > 0;
@@ -240,6 +248,47 @@ async function DashboardContent() {
         </Card>
       </section>
 
+      {/* Alertas de generadores */}
+      <section aria-label="Alertas de generadores" className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            Generadores
+          </h2>
+          <Link
+            href="/generadores"
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Ver módulo de generadores
+          </Link>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle>Recordatorios de mantenimiento de generadores</CardTitle>
+            <CardDescription>
+              Próximos servicios y vencimientos según las fechas programadas.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {alertasGeneradores.length === 0 ? (
+              <EmptyState
+                icon={Zap}
+                title="Sin alertas de generadores"
+                description="Cuando programes mantenimientos para los generadores, las alertas aparecerán aquí."
+              />
+            ) : (
+              <ul className="divide-y">
+                {alertasGeneradores.map((alerta, i) => (
+                  <AlertaGeneradorItem
+                    key={`${alerta.generadorId}-${alerta.titulo}-${i}`}
+                    alerta={alerta}
+                  />
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </section>
+
       {/* Gráficos */}
       <section aria-label="Gráficos" className="space-y-3">
         <h2 className="text-sm font-semibold text-muted-foreground">
@@ -297,6 +346,23 @@ function AlertaItem({ alerta }: { alerta: AlertaDestacada }) {
     <li className="py-2.5 first:pt-0 last:pb-0">
       <Link
         href={`/flota/${alerta.vehiculoId}`}
+        className="flex items-start justify-between gap-3 rounded-lg p-1 transition-colors hover:bg-muted/60"
+      >
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium">{alerta.titulo}</p>
+          <p className="text-xs text-muted-foreground">{alerta.detalle}</p>
+        </div>
+        <NivelAlertaBadge nivel={alerta.nivel} />
+      </Link>
+    </li>
+  );
+}
+
+function AlertaGeneradorItem({ alerta }: { alerta: AlertaGeneradorDashboard }) {
+  return (
+    <li className="py-2.5 first:pt-0 last:pb-0">
+      <Link
+        href={`/generadores/${alerta.generadorId}`}
         className="flex items-start justify-between gap-3 rounded-lg p-1 transition-colors hover:bg-muted/60"
       >
         <div className="min-w-0">

@@ -9,8 +9,11 @@ const RUTAS_CONSULTA = ["/estadisticas"];
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // El endpoint Cron gestiona su propia autenticación mediante CRON_SECRET.
-  if (pathname === "/api/cron/alertas") {
+  // Los endpoints Cron gestionan su propia autenticación mediante CRON_SECRET.
+  if (
+    pathname === "/api/cron/alertas" ||
+    pathname === "/api/cron/alertas-generadores"
+  ) {
     return NextResponse.next();
   }
 

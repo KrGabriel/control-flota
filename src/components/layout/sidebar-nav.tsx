@@ -22,9 +22,7 @@ export function SidebarNav({
     <nav className={cn("flex flex-col gap-1", className)}>
       {items.map((item) => {
         const active =
-          item.href === "/flota"
-            ? pathname === "/flota" || pathname.startsWith("/flota/")
-            : pathname === item.href
+          pathname === item.href || pathname.startsWith(`${item.href}/`)
 
         return (
           <Link
