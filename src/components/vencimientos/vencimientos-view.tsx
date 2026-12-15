@@ -13,9 +13,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { listarVehiculos } from "@/services/vehiculos";
+import { listarProgramacionesGenerador } from "@/services/generadores-programaciones";
+import {
+  diasDeFrecuencia,
+  estadoProgramacionGenerador,
+} from "@/lib/generadores";
 import { formatearFecha, estadoVencimiento, hoyISO, type EstadoVencimiento } from "@/lib/formato";
 import { EstadoFisicaBadge } from "@/components/shared/estado-badges";
-import type { EstadoFisica, Vehiculo } from "@/types/database";
+import {
+  FRECUENCIAS_GENERADOR,
+  type EstadoFisica,
+  type GeneradorProgramacion,
+  type Vehiculo,
+} from "@/types/database";
 
 const filasSkeleton = [0, 1, 2, 3, 4];
 
@@ -68,6 +78,9 @@ function peorEstado(estados: EstadoVencimiento[]): EstadoVencimiento {
 
 export function VencimientosView() {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>([]);
+  const [programacionesGenerador, setProgramacionesGenerador] = useState<
+    GeneradorProgramacion[]
+  >([]);
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState<string | null>(null);
 
@@ -78,7 +91,12 @@ export function VencimientosView() {
   async function cargar() {
     setErrorCarga(null);
     try {
-      setVehiculos(await listarVehiculos());
+      const [listaVehiculos, listaProgramaciones] = await Promise.all([
+        listarVehiculos(),
+        listarProgramacionesGenerador(),
+      ]);
+      setVehiculos(listaVehiculos);
+      setProgramacionesGenerador(listaProgramaciones);
     } catch (error) {
       setErrorCarga(error instanceof Error ? error.message : "Error desconocido");
     } finally {
@@ -88,10 +106,11 @@ export function VencimientosView() {
 
   useEffect(() => {
     let activo = true;
-    listarVehiculos()
-      .then((lista) => {
+    Promise.all([listarVehiculos(), listarProgramacionesGenerador()])
+      .then(([listaVehiculos, listaProgramaciones]) => {
         if (!activo) return;
-        setVehiculos(lista);
+        setVehiculos(listaVehiculos);
+        setProgramacionesGenerador(listaProgramaciones);
         setCargando(false);
       })
       .catch((error) => {
@@ -150,6 +169,33 @@ export function VencimientosView() {
       });
   }, [vehiculos, busqueda, filtroEstado, mostrar]);
 
+  const filasGenerador = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return programacionesGenerador
+      .filter((p) => (mostrar === "activos" ? p.activo : true))
+      .map((p) => ({
+        programacion: p,
+        estado: estadoProgramacionGenerador(p),
+      }))
+      .filter(({ programacion: p, estado }) => {
+        if (filtroEstado !== "todos" && estado !== filtroEstado) return false;
+        if (!q) return true;
+        const campos = [
+          p.generadores?.nombre,
+          p.generadores?.ubicacion,
+          p.titulo,
+          p.observaciones,
+        ];
+        return campos.some((c) => c?.toLowerCase().includes(q));
+      })
+      .sort((a, b) => {
+        if (PESO[a.estado] !== PESO[b.estado]) {
+          return PESO[a.estado] - PESO[b.estado];
+        }
+        return a.programacion.proxima_fecha.localeCompare(b.programacion.proxima_fecha);
+      });
+  }, [programacionesGenerador, busqueda, filtroEstado, mostrar]);
+
   const resumen = useMemo(() => {
     let vencidos = 0;
     let urgentes = 0;
@@ -161,8 +207,13 @@ export function VencimientosView() {
         else if (celda.estado === "proximo_vencer") proximos++;
       }
     }
+    for (const fila of filasGenerador) {
+      if (fila.estado === "vencido") vencidos++;
+      else if (fila.estado === "urgente") urgentes++;
+      else if (fila.estado === "proximo_vencer") proximos++;
+    }
     return { vencidos, urgentes, proximos };
-  }, [filas]);
+  }, [filas, filasGenerador]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -172,21 +223,21 @@ export function VencimientosView() {
           value={resumen.vencidos}
           icon={CalendarX2}
           tone={resumen.vencidos > 0 ? "destructive" : "default"}
-          hint="VTV, seguro o matafuego"
+          hint="VTV, seguro, matafuego o recordatorios"
         />
         <StatCard
           title="Urgentes (≤ 7 días)"
           value={resumen.urgentes}
           icon={TriangleAlert}
           tone={resumen.urgentes > 0 ? "warning" : "default"}
-          hint="Renovar a la brevedad"
+          hint="Vehículos y generadores"
         />
         <StatCard
           title="Próximos (≤ 30 días)"
           value={resumen.proximos}
           icon={TriangleAlert}
           tone={resumen.proximos > 0 ? "warning" : "default"}
-          hint="Planificar renovación"
+          hint="Planificar renovación o servicio"
         />
         <div className="hidden lg:block" />
       </div>
@@ -200,7 +251,7 @@ export function VencimientosView() {
             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               id="buscar-vencimientos"
-              placeholder="Buscar por número, patente o marca..."
+              placeholder="Buscar por número, patente, marca o generador..."
               className="pl-8"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
@@ -264,90 +315,193 @@ export function VencimientosView() {
             Reintentar
           </Button>
         </EmptyState>
-      ) : filas.length === 0 ? (
+      ) : filas.length === 0 && filasGenerador.length === 0 ? (
         <EmptyState
           icon={CalendarX2}
           title={
-            vehiculos.length === 0
-              ? "No hay vehículos cargados"
+            vehiculos.length === 0 && programacionesGenerador.length === 0
+              ? "No hay activos cargados"
               : "No hay vencimientos que coincidan"
           }
           description={
-            vehiculos.length === 0
-              ? "Registrá vehículos en el módulo Flota para ver sus vencimientos aquí."
+            vehiculos.length === 0 && programacionesGenerador.length === 0
+              ? "Registrá vehículos o generadores para ver sus vencimientos y recordatorios aquí."
               : "Probá con otros términos de búsqueda o cambiá los filtros."
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Vehículo</TableHead>
-                <TableHead>Próxima VTV</TableHead>
-                <TableHead className="hidden sm:table-cell">Venc. seguro</TableHead>
-                <TableHead className="hidden md:table-cell">Venc. matafuego</TableHead>
-                <TableHead className="hidden lg:table-cell">Botiquín</TableHead>
-                <TableHead className="hidden lg:table-cell">Cubiertas</TableHead>
-                <TableHead>Estado general</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filas.map((fila) => (
-                <TableRow key={fila.vehiculo.id} className={!fila.vehiculo.activo ? "opacity-60" : undefined}>
-                  <TableCell>
-                    <div className="leading-tight">
-                      <p className="font-medium tabular-nums">
-                        <Link
-                          href={`/flota/${fila.vehiculo.id}`}
-                          className="hover:underline"
-                        >
-                          {fila.vehiculo.numero_vehiculo} · {fila.vehiculo.patente}
-                        </Link>
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {fila.vehiculo.marca} {fila.vehiculo.modelo} · {fila.vehiculo.anio}
-                      </p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="text-sm tabular-nums">{formatearFecha(fila.vtv.fecha)}</span>
-                      <NivelVencimientoBadge estado={fila.vtv.estado} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden sm:table-cell">
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="text-sm tabular-nums">{formatearFecha(fila.seguro.fecha)}</span>
-                      <NivelVencimientoBadge estado={fila.seguro.estado} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden md:table-cell">
-                    <div className="flex flex-col items-start gap-0.5">
-                      <span className="text-sm tabular-nums">{formatearFecha(fila.matafuego.fecha)}</span>
-                      <NivelVencimientoBadge estado={fila.matafuego.estado} />
-                    </div>
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell">
-                    <EstadoFisicaBadge estado={fila.vehiculo.estado_botiquin as EstadoFisica} />
-                  </TableCell>
-                  <TableCell className="hidden lg:table-cell">
-                    <EstadoFisicaBadge estado={fila.vehiculo.estado_cubiertas as EstadoFisica} />
-                  </TableCell>
-                  <TableCell>
-                    <NivelVencimientoBadge estado={fila.estadoGeneral} />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+        <div className="flex flex-col gap-4">
+          {filas.length > 0 ? (
+            <div className="overflow-x-auto rounded-xl border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Vehículo</TableHead>
+                    <TableHead>Próxima VTV</TableHead>
+                    <TableHead className="hidden sm:table-cell">Venc. seguro</TableHead>
+                    <TableHead className="hidden md:table-cell">Venc. matafuego</TableHead>
+                    <TableHead className="hidden lg:table-cell">Botiquín</TableHead>
+                    <TableHead className="hidden lg:table-cell">Cubiertas</TableHead>
+                    <TableHead>Estado general</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filas.map((fila) => (
+                    <TableRow key={fila.vehiculo.id} className={!fila.vehiculo.activo ? "opacity-60" : undefined}>
+                      <TableCell>
+                        <div className="leading-tight">
+                          <p className="font-medium tabular-nums">
+                            <Link
+                              href={`/flota/${fila.vehiculo.id}`}
+                              className="hover:underline"
+                            >
+                              {fila.vehiculo.numero_vehiculo} · {fila.vehiculo.patente}
+                            </Link>
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {fila.vehiculo.marca} {fila.vehiculo.modelo} · {fila.vehiculo.anio}
+                          </p>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col items-start gap-0.5">
+                          <span className="text-sm tabular-nums">{formatearFecha(fila.vtv.fecha)}</span>
+                          <NivelVencimientoBadge estado={fila.vtv.estado} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        <div className="flex flex-col items-start gap-0.5">
+                          <span className="text-sm tabular-nums">{formatearFecha(fila.seguro.fecha)}</span>
+                          <NivelVencimientoBadge estado={fila.seguro.estado} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <div className="flex flex-col items-start gap-0.5">
+                          <span className="text-sm tabular-nums">{formatearFecha(fila.matafuego.fecha)}</span>
+                          <NivelVencimientoBadge estado={fila.matafuego.estado} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <EstadoFisicaBadge estado={fila.vehiculo.estado_botiquin as EstadoFisica} />
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <EstadoFisicaBadge estado={fila.vehiculo.estado_cubiertas as EstadoFisica} />
+                      </TableCell>
+                      <TableCell>
+                        <NivelVencimientoBadge estado={fila.estadoGeneral} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          ) : null}
+
+          {programacionesGenerador.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Recordatorios de generadores</h2>
+                <span className="text-xs text-muted-foreground">
+                  {filasGenerador.length} mostrado(s)
+                </span>
+              </div>
+              {filasGenerador.length === 0 ? (
+                <p className="rounded-xl border px-4 py-6 text-center text-sm text-muted-foreground">
+                  No hay recordatorios de generadores que coincidan con los filtros.
+                </p>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Generador</TableHead>
+                        <TableHead>Recordatorio</TableHead>
+                        <TableHead className="hidden sm:table-cell">Frecuencia</TableHead>
+                        <TableHead>Próximo servicio</TableHead>
+                        <TableHead className="hidden md:table-cell">Anticipo</TableHead>
+                        <TableHead>Estado</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filasGenerador.map(({ programacion: p, estado }) => {
+                        const frecuencia = FRECUENCIAS_GENERADOR.find(
+                          (f) => f.valor === p.frecuencia
+                        );
+                        const dias = diasDeFrecuencia(p.frecuencia, p.intervalo_dias);
+                        return (
+                          <TableRow
+                            key={p.id}
+                            className={!p.activo ? "opacity-60" : undefined}
+                          >
+                            <TableCell>
+                              <div className="leading-tight">
+                                <p className="font-medium">
+                                  <Link
+                                    href={`/generadores/${p.generador_id}`}
+                                    className="hover:underline"
+                                  >
+                                    {p.generadores?.nombre ?? "Generador"}
+                                  </Link>
+                                </p>
+                                {p.generadores?.ubicacion ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    {p.generadores.ubicacion}
+                                  </p>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <div className="leading-tight">
+                                <p className="text-sm">{p.titulo}</p>
+                                {p.observaciones ? (
+                                  <p className="text-xs text-muted-foreground">
+                                    {p.observaciones}
+                                  </p>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                            <TableCell className="hidden sm:table-cell">
+                              <span className="text-sm">
+                                {frecuencia?.etiqueta ?? p.frecuencia}
+                                {dias !== null ? ` · ${dias} días` : ""}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <span className="text-sm tabular-nums">
+                                {formatearFecha(p.proxima_fecha)}
+                              </span>
+                            </TableCell>
+                            <TableCell className="hidden md:table-cell">
+                              <span className="text-sm tabular-nums">
+                                {p.anticipo_dias} días
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              <div className="flex flex-wrap items-center gap-1">
+                                <NivelVencimientoBadge estado={estado} />
+                                {!p.activo ? (
+                                  <Badge variant="outline" className="text-xs text-muted-foreground">
+                                    Inactivo
+                                  </Badge>
+                                ) : null}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
+          ) : null}
         </div>
       )}
 
       <p className="text-xs text-muted-foreground">
         {cargando
           ? null
-          : `${filas.length} vehículo(s) mostrados · Anticipos: urgente ≤ 7 días, próximo ≤ 30 días`}
+          : `${filas.length} vehículo(s) y ${filasGenerador.length} recordatorio(s) de generadores mostrados · Anticipos de vehículos: urgente ≤ 7 días, próximo ≤ 30 días; generadores: según su anticipo configurado`}
       </p>
     </div>
   );

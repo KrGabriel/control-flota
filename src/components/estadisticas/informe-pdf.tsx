@@ -17,6 +17,8 @@ import {
 import type {
   CargaCombustible,
   EstadoDocumento,
+  GeneradorCarga,
+  GeneradorMantenimiento,
   Mantenimiento,
 } from "@/types/database";
 
@@ -29,7 +31,8 @@ const MUTED = "#64748b";
 const BORDE = "#e2e8f0";
 
 export interface CostoFilaPdf {
-  patente: string;
+  tipo: "vehiculo" | "generador";
+  nombre: string;
   combustible: number;
   mantenimiento: number;
   movimientos: number;
@@ -44,7 +47,7 @@ export interface ConsumoFilaPdf {
 }
 
 export interface VencimientoFilaPdf {
-  patente: string;
+  activo: string;
   concepto: string;
   fecha: string | null;
   estado: EstadoDocumento | "sin_dato";
@@ -54,7 +57,7 @@ export interface VencimientoFilaPdf {
 export interface InformePdfProps {
   desde: string;
   hasta: string;
-  filtroVehiculo: string;
+  filtroActivo: string;
   filtroTecnico: string;
   filtroCategoria: string;
   totalCombustible: number;
@@ -63,6 +66,8 @@ export interface InformePdfProps {
   consumo: ConsumoFilaPdf[];
   cargas: CargaCombustible[];
   mantenimientos: Mantenimiento[];
+  cargasGenerador: GeneradorCarga[];
+  mantenimientosGenerador: GeneradorMantenimiento[];
   vencimientos: VencimientoFilaPdf[];
   generadoEl: string;
 }
@@ -109,7 +114,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
     const {
       desde,
       hasta,
-      filtroVehiculo,
+      filtroActivo,
       filtroTecnico,
       filtroCategoria,
       totalCombustible,
@@ -118,12 +123,18 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
       consumo,
       cargas,
       mantenimientos,
+      cargasGenerador,
+      mantenimientosGenerador,
       vencimientos,
       generadoEl,
     } = props;
 
     const totalGeneral = totalCombustible + totalMantenimiento;
-    const movimientos = cargas.length + mantenimientos.length;
+    const movimientos =
+      cargas.length +
+      mantenimientos.length +
+      cargasGenerador.length +
+      mantenimientosGenerador.length;
 
     const costosTop = useMemo(
       () =>
@@ -132,6 +143,39 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
           .slice(0, TOP_VEHICULOS),
       [costos]
     );
+
+    const costosGenerador = useMemo(
+      () =>
+        [...costos]
+          .filter((c) => c.tipo === "generador")
+          .sort((a, b) => b.combustible + b.mantenimiento - (a.combustible + a.mantenimiento)),
+      [costos]
+    );
+
+    const consumoGenerador = useMemo(() => {
+      const mapa = new Map<
+        string,
+        { nombre: string; litros: number; costo: number; cargas: number }
+      >();
+      cargasGenerador.forEach((c) => {
+        const fila = mapa.get(c.generador_id) ?? {
+          nombre: c.generadores?.nombre ?? "—",
+          litros: 0,
+          costo: 0,
+          cargas: 0,
+        };
+        fila.litros += Number(c.litros);
+        fila.costo += Number(c.costo_total);
+        fila.cargas += 1;
+        mapa.set(c.generador_id, fila);
+      });
+      return [...mapa.values()]
+        .map((f) => ({
+          ...f,
+          precioPromedio: f.litros > 0 ? f.costo / f.litros : null,
+        }))
+        .sort((a, b) => b.costo - a.costo);
+    }, [cargasGenerador]);
 
     const consumoTop = useMemo(
       () =>
@@ -153,6 +197,10 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
       };
       cargas.forEach((c) => agregar(c.fecha, "combustible", Number(c.costo_total)));
       mantenimientos.forEach((m) => agregar(m.fecha, "mantenimiento", Number(m.costo_total)));
+      cargasGenerador.forEach((c) => agregar(c.fecha, "combustible", Number(c.costo_total)));
+      mantenimientosGenerador.forEach((m) =>
+        agregar(m.fecha, "mantenimiento", Number(m.costo_total))
+      );
       return [...mapa.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([periodo, valores]) => ({
@@ -162,7 +210,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
           mantenimiento: valores.mantenimiento,
           total: valores.combustible + valores.mantenimiento,
         }));
-    }, [cargas, mantenimientos, desde, hasta]);
+    }, [cargas, mantenimientos, cargasGenerador, mantenimientosGenerador, desde, hasta]);
 
     const datosDona = useMemo(
       () =>
@@ -223,13 +271,13 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
               <div>
                 <p style={{ margin: 0, fontSize: "18px", fontWeight: 700 }}>SwissNet</p>
                 <p style={{ margin: 0, fontSize: "11px", color: MUTED }}>
-                  Gestión de flota vehicular
+                  Gestión de flota vehicular y generadores
                 </p>
               </div>
             </div>
             <div style={{ textAlign: "right" }}>
               <p style={{ margin: 0, fontSize: "16px", fontWeight: 700 }}>
-                Informe de flota
+                Informe de flota y generadores
               </p>
               <p style={{ margin: 0, fontSize: "11px", color: MUTED }}>
                 Generado el {generadoEl}
@@ -251,7 +299,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
             <strong style={{ color: TEXTO }}>Período:</strong> {fechaCorta(desde)} →{" "}
             {fechaCorta(hasta)}
             <span style={{ margin: "0 8px", color: BORDE }}>|</span>
-            <strong style={{ color: TEXTO }}>Vehículo:</strong> {filtroVehiculo}
+            <strong style={{ color: TEXTO }}>Activo:</strong> {filtroActivo}
             <span style={{ margin: "0 8px", color: BORDE }}>|</span>
             <strong style={{ color: TEXTO }}>Técnico:</strong> {filtroTecnico}
             <span style={{ margin: "0 8px", color: BORDE }}>|</span>
@@ -275,8 +323,8 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
         </section>
 
         <SeccionGrafico
-          titulo="Costos por vehículo"
-          descripcion="Gasto de combustible y mantenimiento acumulado por patente en el período."
+          titulo="Costos por activo"
+          descripcion="Gasto de combustible y mantenimiento acumulado por vehículo o generador en el período."
         >
           {costosTop.length === 0 ? (
             <SinDatos />
@@ -290,7 +338,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={BORDE} vertical={false} />
                 <XAxis
-                  dataKey="patente"
+                  dataKey="nombre"
                   tick={{ fontSize: 10, fill: MUTED }}
                   tickLine={false}
                   axisLine={{ stroke: BORDE }}
@@ -317,21 +365,105 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
                 />
               </BarChart>
               <TablaResumen
-                encabezados={["Vehículo", "Combustible", "Mantenimiento", "Total"]}
+                encabezados={["Activo", "Tipo", "Combustible", "Mantenimiento", "Total"]}
                 filas={costosTop.map((c) => [
-                  c.patente,
+                  c.nombre,
+                  c.tipo === "generador" ? "Generador" : "Vehículo",
+                  moneda(c.combustible),
+                  moneda(c.mantenimiento),
+                  moneda(c.combustible + c.mantenimiento),
+                ])}
+                alineaciones={["left", "left", "right", "right", "right"]}
+                nota={
+                  costos.length > TOP_VEHICULOS
+                    ? `Se muestran los ${TOP_VEHICULOS} activos con mayor gasto de ${costos.length}.`
+                    : undefined
+                }
+              />
+            </>
+          )}
+        </SeccionGrafico>
+
+        <SeccionGrafico
+          titulo="Gastos de generadores"
+          descripcion="Combustible y mantenimiento acumulado por generador en el período."
+        >
+          {costosGenerador.length === 0 ? (
+            <SinDatos texto="Sin gastos de generadores en el período." />
+          ) : (
+            <>
+              <BarChart
+                width={700}
+                height={220}
+                data={costosGenerador}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke={BORDE} vertical={false} />
+                <XAxis
+                  dataKey="nombre"
+                  tick={{ fontSize: 10, fill: MUTED }}
+                  tickLine={false}
+                  axisLine={{ stroke: BORDE }}
+                  interval={0}
+                  angle={-30}
+                  textAnchor="end"
+                  height={50}
+                />
+                <YAxis
+                  tickFormatter={monedaCompacta}
+                  tick={{ fontSize: 10, fill: MUTED }}
+                  tickLine={false}
+                  axisLine={false}
+                  width={64}
+                />
+                <Legend wrapperStyle={{ fontSize: "11px" }} />
+                <Bar dataKey="combustible" name="Combustible" stackId="g" fill={AZUL} />
+                <Bar
+                  dataKey="mantenimiento"
+                  name="Mantenimiento"
+                  stackId="g"
+                  fill={VERDE}
+                  radius={[3, 3, 0, 0]}
+                />
+              </BarChart>
+              <TablaResumen
+                encabezados={["Generador", "Combustible", "Mantenimiento", "Total"]}
+                filas={costosGenerador.map((c) => [
+                  c.nombre,
                   moneda(c.combustible),
                   moneda(c.mantenimiento),
                   moneda(c.combustible + c.mantenimiento),
                 ])}
                 alineaciones={["left", "right", "right", "right"]}
-                nota={
-                  costos.length > TOP_VEHICULOS
-                    ? `Se muestran los ${TOP_VEHICULOS} vehículos con mayor gasto de ${costos.length}.`
-                    : undefined
-                }
               />
             </>
+          )}
+        </SeccionGrafico>
+
+        <SeccionGrafico
+          titulo="Combustible por generador"
+          descripcion="Litros cargados, costo total y precio promedio por litro en el período."
+        >
+          {consumoGenerador.length === 0 ? (
+            <SinDatos texto="Sin cargas de combustible de generadores en el período." />
+          ) : (
+            <TablaResumen
+              encabezados={[
+                "Generador",
+                "Cargas",
+                "Litros",
+                "Precio prom./L",
+                "Costo total",
+              ]}
+              filas={consumoGenerador.map((f) => [
+                f.nombre,
+                String(f.cargas),
+                f.litros.toLocaleString("es-AR", { maximumFractionDigits: 2 }),
+                f.precioPromedio === null ? "—" : moneda(f.precioPromedio),
+                moneda(f.costo),
+              ])}
+              alineaciones={["left", "right", "right", "right", "right"]}
+            />
           )}
         </SeccionGrafico>
 
@@ -375,7 +507,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
 
         <SeccionGrafico
           titulo="Evolución mensual de gastos"
-          descripcion="Gasto de combustible y mantenimiento mes a mes dentro del período."
+          descripcion="Gasto de combustible y mantenimiento de vehículos y generadores mes a mes dentro del período."
         >
           {datosMensuales.length === 0 ? (
             <SinDatos />
@@ -483,7 +615,7 @@ export const InformePdf = forwardRef<HTMLDivElement, InformePdfProps>(
 
         <SeccionGrafico
           titulo="Vencimientos por estado"
-          descripcion="Documentación y mantenimientos programados que requieren atención."
+          descripcion="Documentación de vehículos y programaciones de vehículos y generadores que requieren atención."
         >
           {vencimientos.length === 0 ? (
             <SinDatos texto="No hay vencimientos ni mantenimientos pendientes." />

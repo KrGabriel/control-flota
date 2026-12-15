@@ -20,7 +20,7 @@ export default function VencimientosPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Vencimientos"
-        description="VTV, seguros, matafuegos y equipamiento de toda la flota, ordenados por urgencia."
+        description="VTV, seguros, matafuegos y equipamiento de vehículos, más recordatorios de mantenimiento de generadores, ordenados por urgencia."
       />
       <Suspense fallback={<VencimientosFallback />}>
         <VencimientosView />

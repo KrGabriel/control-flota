@@ -7,8 +7,10 @@ import {
   type EstadoVencimiento,
 } from "@/lib/formato";
 import { estadoProgramacion, CONFIG_ALERTAS_POR_DEFECTO } from "@/lib/alertas";
+import { estadoProgramacionGenerador } from "@/lib/generadores";
 import type {
   ConfigAlertas,
+  GeneradorProgramacion,
   Programacion,
   Vehiculo,
 } from "@/types/database";
@@ -38,8 +40,10 @@ export interface PuntoMensual {
   mantenimiento: number;
 }
 
-export interface CostoPorVehiculo {
-  patente: string;
+export interface CostoPorActivo {
+  id: string;
+  nombre: string;
+  tipo: "vehiculo" | "generador";
   combustible: number;
   mantenimiento: number;
 }
@@ -56,11 +60,13 @@ export interface DatosDashboard {
     proximos: number;
     vencidos: number;
     mantenimientosPendientes: number;
+    mantenimientosPendientesVehiculos: number;
+    mantenimientosPendientesGeneradores: number;
   };
   gastos: GastosMes;
   alertas: AlertaDestacada[];
   gastosMensuales: PuntoMensual[];
-  costosPorVehiculo: CostoPorVehiculo[];
+  costosPorActivo: CostoPorActivo[];
 }
 
 const ZONA = "America/Argentina/Buenos_Aires";
@@ -92,35 +98,78 @@ function esDelAnio(fecha: string, mes: string): boolean {
   return fecha.startsWith(mes.slice(0, 4));
 }
 
+function sumaDelMes(
+  registros: { fecha: string; costo_total: number }[],
+  mes: string
+): number {
+  return registros
+    .filter((r) => esDelMes(r.fecha, mes))
+    .reduce((s, r) => s + Number(r.costo_total), 0);
+}
+
+function sumaDelAnio(
+  registros: { fecha: string; costo_total: number }[],
+  mes: string
+): number {
+  return registros
+    .filter((r) => esDelAnio(r.fecha, mes))
+    .reduce((s, r) => s + Number(r.costo_total), 0);
+}
+
 export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
   const supabase = await createClient();
   const hoy = hoyISO();
 
-  const [vehiculosRes, mantenimientosRes, cargasRes, programacionesRes, configRes] =
-    await Promise.all([
-      supabase
-        .from("vehiculos")
-        .select(
-          "id, numero_vehiculo, patente, estado_operativo, activo, kilometraje_actual, fecha_proxima_vtv, fecha_vencimiento_seguro, fecha_vencimiento_matafuego"
-        )
-        .eq("activo", true),
-      supabase
-        .from("mantenimientos")
-        .select("vehiculo_id, fecha, costo_total, vehiculos (patente)"),
-      supabase
-        .from("cargas_combustible")
-        .select("vehiculo_id, fecha, costo_total, vehiculos (patente)"),
-      supabase
-        .from("programaciones_mantenimiento")
-        .select(
-          "id, vehiculo_id, modo, proxima_fecha_estimada, proximo_kilometraje_estimado, activo, observaciones, created_at, updated_at, vehiculos (numero_vehiculo, patente, kilometraje_actual), categorias_mantenimiento (id, nombre)"
-        )
-        .eq("activo", true),
-      supabase.from("configuracion").select("valor").eq("clave", "alertas").maybeSingle(),
-    ]);
+  const [
+    vehiculosRes,
+    mantenimientosRes,
+    cargasRes,
+    programacionesRes,
+    configRes,
+    cargasGeneradorRes,
+    mantenimientosGeneradorRes,
+    programacionesGeneradorRes,
+  ] = await Promise.all([
+    supabase
+      .from("vehiculos")
+      .select(
+        "id, numero_vehiculo, patente, estado_operativo, activo, kilometraje_actual, fecha_proxima_vtv, fecha_vencimiento_seguro, fecha_vencimiento_matafuego"
+      )
+      .eq("activo", true),
+    supabase
+      .from("mantenimientos")
+      .select("vehiculo_id, fecha, costo_total, vehiculos (patente)"),
+    supabase
+      .from("cargas_combustible")
+      .select("vehiculo_id, fecha, costo_total, vehiculos (patente)"),
+    supabase
+      .from("programaciones_mantenimiento")
+      .select(
+        "id, vehiculo_id, modo, proxima_fecha_estimada, proximo_kilometraje_estimado, activo, observaciones, created_at, updated_at, vehiculos (numero_vehiculo, patente, kilometraje_actual), categorias_mantenimiento (id, nombre)"
+      )
+      .eq("activo", true),
+    supabase.from("configuracion").select("valor").eq("clave", "alertas").maybeSingle(),
+    supabase
+      .from("generador_cargas_combustible")
+      .select("generador_id, fecha, costo_total, generadores (nombre)"),
+    supabase
+      .from("generador_mantenimientos")
+      .select("generador_id, fecha, costo_total, generadores (nombre)"),
+    supabase
+      .from("generador_programaciones")
+      .select("proxima_fecha, anticipo_dias")
+      .eq("activo", true),
+  ]);
 
   const errorPrimero =
-    vehiculosRes.error ?? mantenimientosRes.error ?? cargasRes.error ?? programacionesRes.error ?? configRes.error;
+    vehiculosRes.error ??
+    mantenimientosRes.error ??
+    cargasRes.error ??
+    programacionesRes.error ??
+    configRes.error ??
+    cargasGeneradorRes.error ??
+    mantenimientosGeneradorRes.error ??
+    programacionesGeneradorRes.error;
   if (errorPrimero) {
     throw new Error(mensajeSupabase(errorPrimero));
   }
@@ -148,7 +197,25 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
     costo_total: number;
     vehiculos?: { patente: string } | null;
   }[];
+  type RegistroCostoActivo = {
+    fecha: string;
+    costo_total: number;
+  };
+  type RegistroCostoGenerador = RegistroCostoActivo & {
+    generador_id: string;
+    generadores?: { nombre: string } | null;
+  };
+
   const programaciones = (programacionesRes.data ?? []) as unknown as Programacion[];
+  const programacionesGenerador = (
+    programacionesGeneradorRes.data ?? []
+  ) as unknown as Pick<GeneradorProgramacion, "proxima_fecha" | "anticipo_dias">[];
+  const cargasGenerador = (
+    cargasGeneradorRes.data ?? []
+  ) as unknown as RegistroCostoGenerador[];
+  const mantenimientosGenerador = (
+    mantenimientosGeneradorRes.data ?? []
+  ) as unknown as RegistroCostoGenerador[];
   const config: ConfigAlertas = {
     ...CONFIG_ALERTAS_POR_DEFECTO,
     ...((configRes.data?.valor ?? {}) as Partial<ConfigAlertas>),
@@ -209,11 +276,11 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
   }
 
   // --- Mantenimientos programados pendientes ---
-  let mantenimientosPendientes = 0;
+  let mantenimientosPendientesVehiculos = 0;
   for (const prog of programaciones) {
     const estado = estadoProgramacion(prog, config);
     if (estado === "urgente" || estado === "vencido" || estado === "proximo_vencer") {
-      mantenimientosPendientes += 1;
+      mantenimientosPendientesVehiculos += 1;
       const patente = prog.vehiculos?.patente ?? "—";
       const partes: string[] = [];
       if (prog.proxima_fecha_estimada) {
@@ -243,6 +310,19 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
     }
   }
 
+  const mantenimientosPendientesGeneradores = programacionesGenerador.filter(
+    (prog) => {
+      const estado = estadoProgramacionGenerador(prog);
+      return (
+        estado === "urgente" ||
+        estado === "vencido" ||
+        estado === "proximo_vencer"
+      );
+    }
+  ).length;
+  const mantenimientosPendientes =
+    mantenimientosPendientesVehiculos + mantenimientosPendientesGeneradores;
+
   const JERARQUIA: Record<EstadoVencimiento, number> = {
     sin_dato: -1,
     vigente: 0,
@@ -256,29 +336,26 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
     return (a.fecha ?? "").localeCompare(b.fecha ?? "");
   });
 
-  // --- Gastos ---
+  // --- Gastos (vehículos y generadores) ---
   const mesActualClave = mesActual();
   const mesAnteriorClave = mesActual(-1);
 
-  const combustibleMes = cargas
-    .filter((c) => esDelMes(c.fecha, mesActualClave))
-    .reduce((s, c) => s + Number(c.costo_total), 0);
-  const mantenimientoMes = mantenimientos
-    .filter((m) => esDelMes(m.fecha, mesActualClave))
-    .reduce((s, m) => s + Number(m.costo_total), 0);
-  const combustibleMesAnterior = cargas
-    .filter((c) => esDelMes(c.fecha, mesAnteriorClave))
-    .reduce((s, c) => s + Number(c.costo_total), 0);
-  const mantenimientoMesAnterior = mantenimientos
-    .filter((m) => esDelMes(m.fecha, mesAnteriorClave))
-    .reduce((s, m) => s + Number(m.costo_total), 0);
+  const combustibleMes =
+    sumaDelMes(cargas, mesActualClave) + sumaDelMes(cargasGenerador, mesActualClave);
+  const mantenimientoMes =
+    sumaDelMes(mantenimientos, mesActualClave) +
+    sumaDelMes(mantenimientosGenerador, mesActualClave);
+  const combustibleMesAnterior =
+    sumaDelMes(cargas, mesAnteriorClave) +
+    sumaDelMes(cargasGenerador, mesAnteriorClave);
+  const mantenimientoMesAnterior =
+    sumaDelMes(mantenimientos, mesAnteriorClave) +
+    sumaDelMes(mantenimientosGenerador, mesAnteriorClave);
   const acumuladoAnio =
-    cargas
-      .filter((c) => esDelAnio(c.fecha, mesActualClave))
-      .reduce((s, c) => s + Number(c.costo_total), 0) +
-    mantenimientos
-      .filter((m) => esDelAnio(m.fecha, mesActualClave))
-      .reduce((s, m) => s + Number(m.costo_total), 0);
+    sumaDelAnio(cargas, mesActualClave) +
+    sumaDelAnio(mantenimientos, mesActualClave) +
+    sumaDelAnio(cargasGenerador, mesActualClave) +
+    sumaDelAnio(mantenimientosGenerador, mesActualClave);
 
   const gastos: GastosMes = {
     etiquetaMes: formatoMes(`${mesActualClave}-15`),
@@ -296,35 +373,61 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
     const clave = mesActual(-i);
     gastosMensuales.push({
       mes: formatoMes(`${clave}-15`),
-      combustible: cargas
-        .filter((c) => esDelMes(c.fecha, clave))
-        .reduce((s, c) => s + Number(c.costo_total), 0),
-      mantenimiento: mantenimientos
-        .filter((m) => esDelMes(m.fecha, clave))
-        .reduce((s, m) => s + Number(m.costo_total), 0),
+      combustible:
+        sumaDelMes(cargas, clave) + sumaDelMes(cargasGenerador, clave),
+      mantenimiento:
+        sumaDelMes(mantenimientos, clave) +
+        sumaDelMes(mantenimientosGenerador, clave),
     });
   }
 
-  // --- Costos por vehículo (acumulado del año) ---
-  const costos = new Map<string, CostoPorVehiculo>();
+  // --- Costos por activo (acumulado del año): vehículos y generadores ---
+  const costos = new Map<string, CostoPorActivo>();
   for (const v of vehiculos) {
-    costos.set(v.patente, { patente: v.patente, combustible: 0, mantenimiento: 0 });
+    costos.set(`vehiculo:${v.id}`, {
+      id: v.id,
+      nombre: v.patente,
+      tipo: "vehiculo",
+      combustible: 0,
+      mantenimiento: 0,
+    });
   }
   for (const c of cargas) {
     if (!esDelAnio(c.fecha, mesActualClave)) continue;
-    const patente = c.vehiculos?.patente;
-    if (!patente) continue;
-    const registro = costos.get(patente);
+    const registro = costos.get(`vehiculo:${c.vehiculo_id}`);
     if (registro) registro.combustible += Number(c.costo_total);
   }
   for (const m of mantenimientos) {
     if (!esDelAnio(m.fecha, mesActualClave)) continue;
-    const patente = m.vehiculos?.patente;
-    if (!patente) continue;
-    const registro = costos.get(patente);
+    const registro = costos.get(`vehiculo:${m.vehiculo_id}`);
     if (registro) registro.mantenimiento += Number(m.costo_total);
   }
-  const costosPorVehiculo = [...costos.values()]
+  function acumularGenerador(
+    id: string,
+    nombre: string | undefined,
+    campo: "combustible" | "mantenimiento",
+    monto: number
+  ) {
+    const clave = `generador:${id}`;
+    const actual = costos.get(clave) ?? {
+      id,
+      nombre: nombre ?? "Generador",
+      tipo: "generador" as const,
+      combustible: 0,
+      mantenimiento: 0,
+    };
+    actual[campo] += Number(monto);
+    costos.set(clave, actual);
+  }
+  for (const c of cargasGenerador) {
+    if (!esDelAnio(c.fecha, mesActualClave)) continue;
+    acumularGenerador(c.generador_id, c.generadores?.nombre, "combustible", c.costo_total);
+  }
+  for (const m of mantenimientosGenerador) {
+    if (!esDelAnio(m.fecha, mesActualClave)) continue;
+    acumularGenerador(m.generador_id, m.generadores?.nombre, "mantenimiento", m.costo_total);
+  }
+  const costosPorActivo = [...costos.values()]
     .filter((c) => c.combustible + c.mantenimiento > 0)
     .sort(
       (a, b) =>
@@ -338,10 +441,12 @@ export async function obtenerDatosDashboard(): Promise<DatosDashboard> {
       proximos,
       vencidos,
       mantenimientosPendientes,
+      mantenimientosPendientesVehiculos,
+      mantenimientosPendientesGeneradores,
     },
     gastos,
     alertas: alertas.slice(0, 8),
     gastosMensuales,
-    costosPorVehiculo,
+    costosPorActivo,
   };
 }

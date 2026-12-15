@@ -7,7 +7,7 @@ export default function EstadisticasPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Estadísticas e informes"
-        description="Análisis de costos, consumo y vencimientos de la flota, con exportación a CSV e impresión en PDF."
+        description="Análisis de costos, consumo y vencimientos de vehículos y generadores, con exportación a CSV e impresión en PDF."
       />
       <Suspense fallback={null}>
         <EstadisticasView />

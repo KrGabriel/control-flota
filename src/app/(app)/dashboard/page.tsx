@@ -29,7 +29,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import {
-  GraficoCostosPorVehiculo,
+  GraficoCostosPorActivo,
   GraficoGastosMensuales,
 } from "@/components/dashboard/dashboard-graficos";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
@@ -85,7 +85,7 @@ function DashboardSkeleton() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Dashboard"
-        description="Resumen del estado de la flota, gastos y alertas."
+        description="Resumen del estado de la flota, gastos de vehículos y generadores, y alertas."
       />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -109,14 +109,14 @@ async function DashboardContent() {
   ]);
   const hayGraficos =
     datos.gastosMensuales.some((p) => p.combustible + p.mantenimiento > 0) ||
-    datos.costosPorVehiculo.length > 0;
+    datos.costosPorActivo.length > 0;
 
   return (
     <div className="flex flex-col gap-6">
       <AutoRefresh />
       <PageHeader
         title="Dashboard"
-        description="Resumen del estado de la flota, gastos y alertas."
+        description="Resumen del estado de la flota, gastos de vehículos y generadores, y alertas."
         action={
           <Badge variant="secondary" className="text-xs">
             <RefreshCw className="mr-1 size-3" />
@@ -173,6 +173,11 @@ async function DashboardContent() {
             value={datos.vencimientos.mantenimientosPendientes}
             icon={ClipboardList}
             tone="warning"
+            hint={
+              datos.vencimientos.mantenimientosPendientes > 0
+                ? `${datos.vencimientos.mantenimientosPendientesVehiculos} vehículo(s) · ${datos.vencimientos.mantenimientosPendientesGeneradores} generador(es)`
+                : undefined
+            }
           />
         </div>
       </section>
@@ -213,7 +218,8 @@ async function DashboardContent() {
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Los importes se muestran en pesos argentinos (ARS). Acumulado del año:{" "}
+          Los importes incluyen vehículos y generadores y se muestran en pesos
+          argentinos (ARS). Acumulado del año:{" "}
           <span className="font-medium">{formatearMoneda(datos.gastos.acumuladoAnio)}</span>.
         </p>
       </section>
@@ -299,7 +305,7 @@ async function DashboardContent() {
             <CardHeader>
               <CardTitle>Gastos mensuales</CardTitle>
               <CardDescription>
-                Combustible y mantenimiento por mes (últimos 12 meses)
+                Combustible y mantenimiento de vehículos y generadores por mes (últimos 12 meses)
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -317,19 +323,19 @@ async function DashboardContent() {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Costos por vehículo</CardTitle>
+              <CardTitle>Costos por activo</CardTitle>
               <CardDescription>
-                Comparación de costos acumulados del año
+                Comparación de costos acumulados del año (vehículos y generadores)
               </CardDescription>
             </CardHeader>
             <CardContent>
-              {datos.costosPorVehiculo.length > 0 ? (
-                <GraficoCostosPorVehiculo datos={datos.costosPorVehiculo} />
+              {datos.costosPorActivo.length > 0 ? (
+                <GraficoCostosPorActivo datos={datos.costosPorActivo} />
               ) : (
                 <EmptyState
                   icon={Gauge}
                   title="Sin datos para graficar"
-                  description="El gráfico se activará cuando existan registros de gastos por vehículo."
+                  description="El gráfico se activará cuando existan registros de gastos por vehículo o generador."
                   className="py-8"
                 />
               )}

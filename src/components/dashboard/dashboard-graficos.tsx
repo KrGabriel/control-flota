@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { CostoPorVehiculo, PuntoMensual } from "@/services/dashboard";
+import type { CostoPorActivo, PuntoMensual } from "@/services/dashboard";
 
 const formatearCompacto = (valor: number): string =>
   new Intl.NumberFormat("es-AR", {
@@ -75,14 +75,14 @@ export function GraficoGastosMensuales({ datos }: { datos: PuntoMensual[] }) {
   );
 }
 
-export function GraficoCostosPorVehiculo({ datos }: { datos: CostoPorVehiculo[] }) {
+export function GraficoCostosPorActivo({ datos }: { datos: CostoPorActivo[] }) {
   return (
     <div className="h-64 w-full sm:h-72">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={datos} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis
-            dataKey="patente"
+            dataKey="nombre"
             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}
             tickLine={false}
             axisLine={{ stroke: "var(--border)" }}
