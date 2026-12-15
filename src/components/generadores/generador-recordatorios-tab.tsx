@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/shared/empty-state";
 import { StatCard } from "@/components/shared/stat-card";
 import { ProgramacionGeneradorFormDialog } from "@/components/generadores/programacion-generador-form-dialog";
+import { EstadoRecordatorioGeneradorBadge } from "@/components/generadores/generador-badges";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,39 +32,12 @@ import {
   diasDeFrecuencia,
   estadoProgramacionGenerador,
 } from "@/lib/generadores";
-import { formatearFecha, type EstadoVencimiento } from "@/lib/formato";
+import { formatearFecha } from "@/lib/formato";
 import {
   FRECUENCIAS_GENERADOR,
   type Generador,
   type GeneradorProgramacion,
 } from "@/types/database";
-
-const CLASES_ESTADO: Record<EstadoVencimiento, string> = {
-  vigente:
-    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900",
-  proximo_vencer:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",
-  urgente:
-    "bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950 dark:text-orange-300 dark:border-orange-900",
-  vencido:
-    "bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900",
-  sin_dato: "bg-muted text-muted-foreground",
-};
-
-function EstadoBadge({ estado }: { estado: EstadoVencimiento }) {
-  const etiquetas: Record<EstadoVencimiento, string> = {
-    vigente: "Al día",
-    proximo_vencer: "Próximo",
-    urgente: "Urgente",
-    vencido: "Vencido",
-    sin_dato: "Sin dato",
-  };
-  return (
-    <Badge variant="outline" className={CLASES_ESTADO[estado]}>
-      {etiquetas[estado]}
-    </Badge>
-  );
-}
 
 export function GeneradorRecordatoriosTab({ generador }: { generador: Generador }) {
   const [programaciones, setProgramaciones] = useState<GeneradorProgramacion[]>([]);
@@ -224,7 +198,7 @@ export function GeneradorRecordatoriosTab({ generador }: { generador: Generador 
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <EstadoBadge estado={estado} />
+                        <EstadoRecordatorioGeneradorBadge estado={estado} />
                         {!p.activo ? (
                           <Badge variant="outline" className="text-xs text-muted-foreground">
                             Inactivo

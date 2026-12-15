@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { MantenimientosView } from "@/components/mantenimiento/mantenimientos-view";
+import { MantenimientoTabs } from "@/components/mantenimiento/mantenimiento-tabs";
 
 function MantenimientoFallback() {
   return (
@@ -20,10 +20,10 @@ export default function MantenimientoPage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Mantenimiento"
-        description="Registros de trabajos realizados y mantenimientos programados por km, tiempo o ambos."
+        description="Registros de trabajos realizados y mantenimientos programados de vehículos y generadores."
       />
       <Suspense fallback={<MantenimientoFallback />}>
-        <MantenimientosView />
+        <MantenimientoTabs />
       </Suspense>
     </div>
   );

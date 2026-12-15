@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { PageHeader } from "@/components/shared/page-header";
-import { CombustibleView } from "@/components/combustible/combustible-view";
+import { CombustibleTabs } from "@/components/combustible/combustible-tabs";
 
 function CombustibleFallback() {
   return (
@@ -20,10 +20,10 @@ export default function CombustiblePage() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Combustible"
-        description="Cargas de combustible, consumo y costos por vehículo."
+        description="Cargas de combustible, consumo y costos por vehículo y generador."
       />
       <Suspense fallback={<CombustibleFallback />}>
-        <CombustibleView />
+        <CombustibleTabs />
       </Suspense>
     </div>
   );

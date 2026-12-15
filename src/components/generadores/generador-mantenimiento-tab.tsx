@@ -15,7 +15,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { StatCard } from "@/components/shared/stat-card";
 import { MantenimientoGeneradorFormDialog } from "@/components/generadores/mantenimiento-generador-form-dialog";
 import { AdjuntosGeneradorDialog } from "@/components/generadores/generador-adjuntos";
-import { Badge } from "@/components/ui/badge";
+import { TipoMantenimientoGeneradorBadge } from "@/components/generadores/generador-badges";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -32,30 +32,10 @@ import {
 import { listarProgramacionesPorGenerador } from "@/services/generadores-programaciones";
 import { formatearFecha, formatearMoneda } from "@/lib/formato";
 import {
-  TIPOS_MANTENIMIENTO_GENERADOR,
   type Generador,
   type GeneradorMantenimiento,
   type GeneradorProgramacion,
-  type TipoMantenimientoGenerador,
 } from "@/types/database";
-
-const CLASES_TIPO: Record<TipoMantenimientoGenerador, string> = {
-  preventivo:
-    "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900",
-  correctivo:
-    "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900",
-  otro: "bg-muted text-muted-foreground",
-};
-
-function TipoBadge({ tipo }: { tipo: TipoMantenimientoGenerador }) {
-  const etiqueta =
-    TIPOS_MANTENIMIENTO_GENERADOR.find((t) => t.valor === tipo)?.etiqueta ?? tipo;
-  return (
-    <Badge variant="outline" className={CLASES_TIPO[tipo]}>
-      {etiqueta}
-    </Badge>
-  );
-}
 
 export function GeneradorMantenimientoTab({ generador }: { generador: Generador }) {
   const [mantenimientos, setMantenimientos] = useState<GeneradorMantenimiento[]>([]);
@@ -222,7 +202,7 @@ export function GeneradorMantenimientoTab({ generador }: { generador: Generador 
                 <TableRow key={m.id}>
                   <TableCell className="tabular-nums">{formatearFecha(m.fecha)}</TableCell>
                   <TableCell>
-                    <TipoBadge tipo={m.tipo} />
+                    <TipoMantenimientoGeneradorBadge tipo={m.tipo} />
                   </TableCell>
                   <TableCell className="max-w-xs">
                     <p className="truncate text-sm" title={m.descripcion}>
